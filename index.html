@@ -6,60 +6,70 @@
 <title>Naija League</title>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
-body{margin:0;background:#052e16;color:white;font-family:Arial;text-align:center;overflow:hidden}
-#bar{padding:8px;font-size:19px;font-weight:bold}
-canvas{background:#15803d;display:block;margin:auto;touch-action:none}
-button{background:#dc2626;color:white;border:0;padding:13px 20px;border-radius:30px;font-size:16px;font-weight:bold;margin:6px}
+body{margin:0;background:#052e16;color:white;font-family:Arial;text-align:center}
+#bar{padding:6px;font-size:18px;font-weight:bold}
+canvas{background:#15803d;display:block;margin:auto;touch-action:none;width:94vw;max-width:380px}
+button{background:#dc2626;color:white;border:0;padding:12px 18px;border-radius:30px;font-size:15px;font-weight:bold;margin:5px}
 .green{background:#16a34a}.blue{background:#2563eb}
-input{padding:12px;border-radius:20px;border:0;width:110px;text-align:center;font-size:16px;text-transform:uppercase}
-#status{color:#facc15;font-weight:bold;min-height:22px}
+input{padding:11px;border-radius:20px;border:0;width:90px;text-align:center;text-transform:uppercase}
+#msg{color:#facc15;font-weight:bold;min-height:22px}
 </style>
 </head>
 <body>
-<div id="bar">🔵 YOU 0 - 0 CPU 🔴 ⏱️ 60</div>
-<div id="status">Play vs CPU, or create room for friend</div>
+<div id="bar">🔵 0 - 0 🔴 ⏱️ 60</div>
+<div id="msg">Play vs CPU, or create room</div>
 <button class="green" onclick="createRoom()">🏠 CREATE ROOM</button>
 <input id="code" placeholder="CODE">
 <button class="blue" onclick="joinRoom()">👥 JOIN</button>
-<canvas id="game" width="380" height="480"></canvas>
+<canvas id="game" width="380" height="430"></canvas>
 <button ontouchstart="shoot()" onclick="shoot()">⚽ SHOOT</button>
 <script>
 let c=document.getElementById('game'),x=c.getContext('2d');
-let me={x:190,y:390},cpu={x:190,y:90},ball={x:190,y:240,vx:0,vy:0};
+let me={x:190,y:350},cpu={x:190,y:80},ball={x:190,y:215,vx:0,vy:0};
 let score=[0,0],time=60,target=null,remoteTarget=null;
-let mode='cpu',conn=null,peer=null,myCode='';
+let mode='cpu',conn=null,peer=null;
+function setStatus(t){document.getElementById('msg').textContent=t}
 setInterval(()=>{if(time>0&&mode!='guest'){time--;if(time==0)alert('FULL TIME! '+score[0]+' - '+score[1])}},1000);
-
 function createRoom(){
-  myCode=Math.random().toString(36).substring(2,6).toUpperCase();
-  peer=new Peer('naija-league-'+myCode);
-  peer.on('open',()=>status('✅ Room code: '+myCode+'  Send am give your friend!'));
-  peer.on('connection',con=>{conn=con;mode='host';status('🔥 Friend don join! Match start!');setupConn();reset();time=60;score=[0,0]});
-  peer.on('error',e=>status('Error, try create again'));
+  setStatus('Creating room... wait small');
+  let code=Math.random().toString(36).substring(2,6).toUpperCase();
+  peer=new Peer('naija-league-'+code);
+  peer.on('open',()=>setStatus('✅ Room code: '+code+' Send give friend!'));
+  peer.on('connection',con=>{conn=con;mode='host';setStatus('🔥 Friend don join!');setupConn();reset();time=60;score=[0,0]});
+  peer.on('error',()=>setStatus('❌ Error. Check internet, tap CREATE again'));
 }
 function joinRoom(){
   let code=document.getElementById('code').value.trim().toUpperCase();
   if(!code)return alert('Enter room code');
+  setStatus('Joining room '+code+'...');
   peer=new Peer();
-  peer.on('open',()=>{
-    conn=peer.connect('naija-league-'+code);
-    mode='guest';setupConn();
-    conn.on('open',()=>status('🔥 You don join! You be RED player'));
-  });
+  peer.on('open',()=>{conn=peer.connect('naija-league-'+code);mode='guest';setupConn();
+    conn.on('open',()=>setStatus('🔥 You don join! You be RED'))});
+  peer.on('error',()=>setStatus('❌ Join fail. Check code'));
 }
-function setupConn(){
-  conn.on('data',d=>{
-    if(mode=='host'){remoteTarget=d.target;if(d.shoot)guestShoot()}
-    if(mode=='guest'){me=d.me;cpu=d.cpu;ball=d.ball;score=d.score;time=d.time}
-  });
-}
-function status(t){document.getElementById('status').textContent=t}
-c.addEventListener('touchmove',e=>{e.preventDefault();let r=c.getBoundingClientRect();target={x:e.touches[0].clientX-r.left,y:e.touches[0].clientY-r.top}},{passive:false});
-c.addEventListener('mousemove',e=>{let r=c.getBoundingClientRect();target={x:e.clientX-r.left,y:e.clientY-r.top}});
-setInterval(()=>{if(mode=='guest'&&conn&&conn.open)conn.send({target:target})},50);
+function setupConn(){conn.on('data',d=>{
+  if(mode=='host'){remoteTarget=d.target;if(d.shoot&&Math.hypot(ball.x-cpu.x,ball.y-cpu.y)<35){ball.vx=(ball.x-cpu.x)/4;ball.vy=9}}
+  if(mode=='guest'){me=d.me;cpu=d.cpu;ball=d.ball;score=d.score;time=d.time}
+})}
+function pos(e){let r=c.getBoundingClientRect();let t=e.touches?e.touches[0]:e;target={x:(t.clientX-r.left)*380/r.width,y:(t.clientY-r.top)*430/r.height}}
+c.addEventListener('touchmove',e=>{e.preventDefault();pos(e)},{passive:false});
+c.addEventListener('mousemove',pos);
+setInterval(()=>{if(mode=='guest'&&conn&&conn.open)conn.send({target})},50);
 setInterval(()=>{if(mode=='host'&&conn&&conn.open)conn.send({me,cpu,ball,score,time})},50);
-
-function reset(){me={x:190,y:390};cpu={x:190,y:90};ball={x:190,y:240,vx:0,vy:0}}
+function reset(){me={x:190,y:350};cpu={x:190,y:80};ball={x:190,y:215,vx:0,vy:0}}
 function shoot(){
-  if(mode=='guest'){if(conn)conn.send({target:target,shoot:true});return}
-  if
+  if(mode=='guest'){if(conn)conn.send({target,shoot:true});return}
+  if(Math.hypot(ball.x-me.x,ball.y-me.y)<35){ball.vx=(ball.x-me.x)/4;ball.vy=-9}
+}
+function draw(){
+  for(let i=0;i<10;i++){x.fillStyle=i%2?'#16a34a':'#15803d';x.fillRect(0,i*43,380,43)}
+  x.strokeStyle='white';x.lineWidth=3;x.strokeRect(15,15,350,400);
+  x.beginPath();x.moveTo(15,215);x.lineTo(365,215);x.stroke();
+  x.beginPath();x.arc(190,215,50,0,7);x.stroke();
+  x.strokeRect(110,15,160,60);x.strokeRect(110,355,160,60);
+  x.fillStyle='white';x.fillRect(140,0,100,15);x.fillRect(140,415,100,15);
+  if(mode!='guest'){
+    if(target){me.x+=(target.x-me.x)*.12;me.y+=(target.y-me.y)*.12}
+    if(mode=='cpu'){cpu.x+=(ball.x-cpu.x)*.035;cpu.y+=(ball.y-cpu.y)*.035}
+    if(mode=='host'&&remoteTarget){cpu.x+=(remoteTarget.x-cpu.x)*.12;cpu.y+=(remoteTarget.y-cpu.y)*.12}
+    ball.x+=ball.vx;ball
